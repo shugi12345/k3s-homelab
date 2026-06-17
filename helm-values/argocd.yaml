@@ -1,0 +1,72 @@
+# helm-values/argocd.yaml — argo/argo-cd
+#
+# Single-replica install with OIDC delegated to the Keycloak 'devops' realm.
+# Admin password is kept as a bcrypt fallback ("admin123").
+
+global:
+  domain: localhost
+
+# The chart defaults the bundled Redis to public.ecr.aws, which resolves flakily
+# in this environment; docker.io has proven reliable here.
+redis:
+  image:
+    repository: docker.io/library/redis
+    tag: 7.2.4-alpine
+
+configs:
+  params:
+    # Serve the API/UI over HTTP inside the cluster; TLS is terminated at the
+    # port-forward / ingress layer for this local setup.
+    server.insecure: true
+
+  cm:
+    url: http://localhost:8080
+    # OIDC against Keycloak. clientSecret is read from the argocd-secret below.
+    # Issuer must be reachable identically from BOTH the user's browser and the
+    # argocd-server pod. The in-cluster DNS name only resolves inside the cluster,
+    # so the browser redirect fails. The cni0 gateway 10.42.0.1 + Keycloak NodePort
+    # 30084 is reachable from the host browser and from pods, and is stable across
+    # k3s restarts / host IP changes (unlike the DHCP node IP).
+    oidc.config: |
+      name: Keycloak
+      issuer: http://10.42.0.1:30084/realms/devops
+      clientID: argocd
+      clientSecret: $oidc.keycloak.clientSecret
+      requestedScopes:
+        - openid
+        - profile
+        - email
+        - groups
+      requestedIDTokenClaims:
+        groups:
+          essential: true
+
+  rbac:
+    policy.default: role:readonly
+    policy.csv: |
+      g, admin, role:admin
+      g, developer, role:admin
+      g, viewer, role:readonly
+
+  secret:
+    # bcrypt hash of "admin123" — fallback local admin login.
+    argocdServerAdminPassword: "$2b$10$0PEwWBCa5OfFEGN70Bwg2eg9SaMZ6RRNPxwzqN43IW07xqd.2Whwu"
+    extra:
+      oidc.keycloak.clientSecret: "argocd-oidc-secret"
+
+server:
+  replicas: 1
+  service:
+    type: ClusterIP
+
+controller:
+  replicas: 1
+
+repoServer:
+  replicas: 1
+
+applicationSet:
+  replicas: 1
+
+dex:
+  enabled: false

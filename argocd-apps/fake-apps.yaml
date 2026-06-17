@@ -1,0 +1,229 @@
+# Fake ArgoCD Applications for portal demo / SSO testing.
+# Teams match Keycloak group names so the portal can filter by user membership:
+#   devops-platform   → developer user (+ admin)
+#   platform-operations → developer user (+ admin)
+#   devops-infra      → admin only (no regular user is in this group)
+#
+# Dev apps: auto-synced → will be Synced + Healthy.
+# Prd apps: no automated sync → will stay OutOfSync (realistic production state).
+
+# ── Team: devops-platform ─────────────────────────────────────────────────────
+---
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: frontend-dev
+  namespace: argocd
+  finalizers:
+    - resources-finalizer.argocd.argoproj.io
+  annotations:
+    portal.devops/team: "devops-platform"
+    portal.devops/environment: "dev"
+    portal.devops/owner: "developer"
+    portal.devops/criticality: "regular"
+spec:
+  project: default
+  source:
+    repoURL: http://gitea-http.gitea.svc.cluster.local:3000/gitea_admin/demo.git
+    path: chart
+    targetRevision: HEAD
+    helm:
+      values: |
+        image:
+          tag: latest
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: frontend-dev
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+      - CreateNamespace=true
+---
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: frontend-prd
+  namespace: argocd
+  finalizers:
+    - resources-finalizer.argocd.argoproj.io
+  annotations:
+    portal.devops/team: "devops-platform"
+    portal.devops/environment: "prd"
+    portal.devops/owner: "developer"
+    portal.devops/criticality: "critical"
+spec:
+  project: default
+  source:
+    repoURL: http://gitea-http.gitea.svc.cluster.local:3000/gitea_admin/demo.git
+    path: chart
+    targetRevision: HEAD
+    helm:
+      values: |
+        image:
+          tag: v1.2.0
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: frontend-prd
+  syncPolicy:
+    syncOptions:
+      - CreateNamespace=true
+---
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: api-gateway-dev
+  namespace: argocd
+  finalizers:
+    - resources-finalizer.argocd.argoproj.io
+  annotations:
+    portal.devops/team: "devops-platform"
+    portal.devops/environment: "dev"
+    portal.devops/owner: "developer"
+    portal.devops/criticality: "regular"
+spec:
+  project: default
+  source:
+    repoURL: http://gitea-http.gitea.svc.cluster.local:3000/gitea_admin/demo.git
+    path: chart
+    targetRevision: HEAD
+    helm:
+      values: |
+        image:
+          tag: latest
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: api-gateway-dev
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+      - CreateNamespace=true
+
+# ── Team: platform-operations ─────────────────────────────────────────────────
+---
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: monitoring-dev
+  namespace: argocd
+  finalizers:
+    - resources-finalizer.argocd.argoproj.io
+  annotations:
+    portal.devops/team: "platform-operations"
+    portal.devops/environment: "dev"
+    portal.devops/owner: "developer"
+    portal.devops/criticality: "regular"
+spec:
+  project: default
+  source:
+    repoURL: http://gitea-http.gitea.svc.cluster.local:3000/gitea_admin/demo.git
+    path: chart
+    targetRevision: HEAD
+    helm:
+      values: |
+        image:
+          tag: latest
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: monitoring-dev
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+      - CreateNamespace=true
+---
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: monitoring-prd
+  namespace: argocd
+  finalizers:
+    - resources-finalizer.argocd.argoproj.io
+  annotations:
+    portal.devops/team: "platform-operations"
+    portal.devops/environment: "prd"
+    portal.devops/owner: "developer"
+    portal.devops/criticality: "critical"
+spec:
+  project: default
+  source:
+    repoURL: http://gitea-http.gitea.svc.cluster.local:3000/gitea_admin/demo.git
+    path: chart
+    targetRevision: HEAD
+    helm:
+      values: |
+        image:
+          tag: v2.1.0
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: monitoring-prd
+  syncPolicy:
+    syncOptions:
+      - CreateNamespace=true
+
+# ── Team: devops-infra (no Keycloak user in this group → admin-only) ──────────
+---
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: vault-dev
+  namespace: argocd
+  finalizers:
+    - resources-finalizer.argocd.argoproj.io
+  annotations:
+    portal.devops/team: "devops-infra"
+    portal.devops/environment: "dev"
+    portal.devops/owner: "admin"
+    portal.devops/criticality: "regular"
+spec:
+  project: default
+  source:
+    repoURL: http://gitea-http.gitea.svc.cluster.local:3000/gitea_admin/demo.git
+    path: chart
+    targetRevision: HEAD
+    helm:
+      values: |
+        image:
+          tag: latest
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: vault-dev
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+      - CreateNamespace=true
+---
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: vault-prd
+  namespace: argocd
+  finalizers:
+    - resources-finalizer.argocd.argoproj.io
+  annotations:
+    portal.devops/team: "devops-infra"
+    portal.devops/environment: "prd"
+    portal.devops/owner: "admin"
+    portal.devops/criticality: "critical"
+spec:
+  project: default
+  source:
+    repoURL: http://gitea-http.gitea.svc.cluster.local:3000/gitea_admin/demo.git
+    path: chart
+    targetRevision: HEAD
+    helm:
+      values: |
+        image:
+          tag: v3.0.1
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: vault-prd
+  syncPolicy:
+    syncOptions:
+      - CreateNamespace=true

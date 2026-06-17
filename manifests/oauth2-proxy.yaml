@@ -1,0 +1,79 @@
+apiVersion: v1
+kind: Secret
+metadata:
+  name: oauth2-proxy-secrets
+  namespace: devops-portal
+type: Opaque
+stringData:
+  OAUTH2_PROXY_CLIENT_SECRET: ""   # set to the Keycloak client secret
+  OAUTH2_PROXY_COOKIE_SECRET: ""   # 16/24/32 random bytes, base64-encoded
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: oauth2-proxy-templates
+  namespace: devops-portal
+data:
+  error.html: |
+    <!DOCTYPE html>
+    <html>
+    <head><meta http-equiv="refresh" content="0;url=/" /></head>
+    <body><script>window.location.replace('/');</script></body>
+    </html>
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: oauth2-proxy
+  namespace: devops-portal
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: oauth2-proxy
+  template:
+    metadata:
+      labels:
+        app: oauth2-proxy
+    spec:
+      containers:
+        - name: oauth2-proxy
+          image: quay.io/oauth2-proxy/oauth2-proxy:v7.6.0
+          args:
+            - --provider=keycloak-oidc
+            - --oidc-issuer-url=http://10.42.0.1:30084/realms/devops
+            - --client-id=devops-portal
+            - --upstream=http://devops-portal.devops-portal.svc.cluster.local:8080
+            - --http-address=0.0.0.0:4180
+            - --redirect-url=http://localhost:4180/oauth2/callback
+            - --email-domain=*
+            - --cookie-secure=false
+            - --pass-user-headers=true
+            - --oidc-groups-claim=groups
+            - --scope=openid profile email groups
+            - --skip-provider-button=true
+            - --custom-templates-dir=/templates
+          envFrom:
+            - secretRef:
+                name: oauth2-proxy-secrets
+          volumeMounts:
+            - name: templates
+              mountPath: /templates
+          ports:
+            - containerPort: 4180
+      volumes:
+        - name: templates
+          configMap:
+            name: oauth2-proxy-templates
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: oauth2-proxy
+  namespace: devops-portal
+spec:
+  selector:
+    app: oauth2-proxy
+  ports:
+    - port: 4180
+      targetPort: 4180

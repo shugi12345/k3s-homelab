@@ -1,0 +1,52 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: jira-mock
+  namespace: jira-mock
+  labels:
+    app: jira-mock
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: jira-mock
+  template:
+    metadata:
+      labels:
+        app: jira-mock
+    spec:
+      containers:
+        - name: jira-mock
+          image: jira-mock:latest
+          # Image is side-loaded into k3s containerd (02-build-mocks.sh), so do
+          # not try to pull it from a registry.
+          imagePullPolicy: IfNotPresent
+          ports:
+            - containerPort: 8080
+          readinessProbe:
+            httpGet:
+              path: /health
+              port: 8080
+            initialDelaySeconds: 5
+            periodSeconds: 10
+          livenessProbe:
+            httpGet:
+              path: /health
+              port: 8080
+            initialDelaySeconds: 10
+            periodSeconds: 20
+          resources:
+            requests:
+              cpu: 50m
+              memory: 64Mi
+            limits:
+              cpu: 250m
+              memory: 128Mi
+          volumeMounts:
+            - name: main-py
+              mountPath: /app/main.py
+              subPath: main.py
+      volumes:
+        - name: main-py
+          configMap:
+            name: jira-mock-main

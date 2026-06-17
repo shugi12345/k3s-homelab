@@ -1,0 +1,79 @@
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: devops-portal
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: devops-portal-config
+  namespace: devops-portal
+data:
+  ADMIN_GROUP: "devops-admins"
+  ALLOWED_GROUPS: "devops-admins|devops-platform"
+  SSO_REQUIRED: "true"
+  SSO_URL: "http://localhost:4180/oauth2/sign_in"
+  KEYCLOAK_URL: "http://keycloak.keycloak.svc.cluster.local"
+  KEYCLOAK_REALM: "devops"
+  KEYCLOAK_ADMIN_USER: "admin"
+  KEYCLOAK_ADMIN_PASS: "admin"
+  ARGOCD_URL: "http://argocd-server.argocd.svc.cluster.local"
+  ARGOCD_USERNAME: "admin"
+  ARGOCD_INSECURE: "true"
+  ARGOCD_INSTANCE_NAME: "k3s Homelab"
+---
+apiVersion: v1
+kind: Secret
+metadata:
+  name: devops-portal-secrets
+  namespace: devops-portal
+type: Opaque
+stringData:
+  ARGOCD_PASSWORD: "admin123"
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: devops-portal
+  namespace: devops-portal
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: devops-portal
+  template:
+    metadata:
+      labels:
+        app: devops-portal
+    spec:
+      containers:
+        - name: devops-portal
+          image: devops-portal:latest
+          imagePullPolicy: Never
+          ports:
+            - containerPort: 8080
+          envFrom:
+            - configMapRef:
+                name: devops-portal-config
+            - secretRef:
+                name: devops-portal-secrets
+          volumeMounts:
+            - name: server-bundle
+              mountPath: /app/dist/server/index-prod.js
+              subPath: index-prod.js
+      volumes:
+        - name: server-bundle
+          configMap:
+            name: devops-portal-server
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: devops-portal
+  namespace: devops-portal
+spec:
+  selector:
+    app: devops-portal
+  ports:
+    - port: 8080
+      targetPort: 8080

@@ -1,0 +1,68 @@
+# helm-values/keycloak.yaml — bitnami/keycloak
+#
+# Single replica with the bundled PostgreSQL subchart. Exposed as ClusterIP on
+# port 80; the in-cluster issuer URL consumed by every other service is:
+#   http://keycloak.keycloak.svc.cluster.local/realms/devops
+
+# Bitnami removed versioned tags from docker.io/bitnami/* (mid-2025); the free
+# images now live under docker.io/bitnamilegacy/*. Repoint both the Keycloak and
+# the bundled PostgreSQL images there so the pinned tags resolve. The chart guards
+# against non-standard repos, so allowInsecureImages must be enabled too.
+global:
+  security:
+    allowInsecureImages: true
+
+image:
+  registry: docker.io
+  repository: bitnamilegacy/keycloak
+
+auth:
+  adminUser: admin
+  adminPassword: admin
+
+# Run in production mode behind the cluster (no edge TLS termination here); allow
+# the admin console to be reached over plain HTTP via port-forward.
+production: false
+proxy: edge
+httpRelativePath: "/"
+
+replicaCount: 1
+
+# Exposed as NodePort 30084 so the issuer URL (http://10.42.0.1:30084/realms/devops)
+# is reachable from both the host browser and in-cluster pods for OIDC SSO.
+service:
+  type: NodePort
+  ports:
+    http: 80
+  nodePorts:
+    http: 30084
+
+# Bundled PostgreSQL (single instance, small footprint).
+postgresql:
+  enabled: true
+  image:
+    registry: docker.io
+    repository: bitnamilegacy/postgresql
+  auth:
+    username: keycloak
+    password: keycloak
+    database: keycloak
+  primary:
+    persistence:
+      enabled: true
+      size: 2Gi
+
+resources:
+  requests:
+    cpu: 250m
+    memory: 512Mi
+  limits:
+    cpu: "1"
+    memory: 1Gi
+
+# Keep startup probes patient — Keycloak + Postgres cold start is slow.
+startupProbe:
+  enabled: true
+  initialDelaySeconds: 60
+  periodSeconds: 10
+  failureThreshold: 60

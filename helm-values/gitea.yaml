@@ -1,0 +1,88 @@
+# helm-values/gitea.yaml — gitea-charts/gitea
+#
+# Single replica, bundled PostgreSQL, 5Gi data PVC. Keycloak is registered as an
+# OAuth2 (OIDC) login source so users can "Sign in with Keycloak".
+
+replicaCount: 1
+
+# The data PVC is ReadWriteOnce and Gitea locks a leveldb queue under /data. A
+# default RollingUpdate keeps the old pod (holding the lock) alive until the new
+# one is Ready, but the new pod can't acquire the lock -> deadlock + crashloop.
+# Recreate terminates the old pod first so the new one can take the lock.
+strategy:
+  type: Recreate
+  rollingUpdate: null
+
+# The bundled Bitnami PostgreSQL subchart needs the same legacy-repo redirect as
+# Keycloak (Bitnami moved versioned tags to docker.io/bitnamilegacy/* in 2025).
+global:
+  security:
+    allowInsecureImages: true
+
+service:
+  http:
+    type: ClusterIP
+    port: 3000
+
+persistence:
+  enabled: true
+  size: 5Gi
+
+# Use the chart-bundled PostgreSQL HA off; single Postgres instance is enough.
+postgresql-ha:
+  enabled: false
+postgresql:
+  enabled: true
+  image:
+    registry: docker.io
+    repository: bitnamilegacy/postgresql
+  auth:
+    username: gitea
+    password: gitea
+    database: gitea
+  primary:
+    persistence:
+      size: 5Gi
+
+redis-cluster:
+  enabled: false
+
+gitea:
+  admin:
+    username: gitea_admin
+    password: gitea_admin123
+    email: admin@devops.local
+
+  config:
+    server:
+      ROOT_URL: http://localhost:3000/
+    service:
+      DISABLE_REGISTRATION: true
+    openid:
+      ENABLE_OPENID_SIGNIN: true
+      ENABLE_OPENID_SIGNUP: true
+    # Make the Keycloak button "just work": auto-create a Gitea account from the
+    # OIDC claims (this bypasses DISABLE_REGISTRATION for OAuth logins) and
+    # auto-link by email to any existing account instead of dumping the user on
+    # /user/link_account. USERNAME=preferred_username uses the Keycloak username.
+    oauth2_client:
+      ENABLE_AUTO_REGISTRATION: true
+      ACCOUNT_LINKING: auto
+      USERNAME: preferred_username
+      UPDATE_AVATAR: true
+
+  # Register Keycloak as an OAuth2 source on first boot. The chart turns this
+  # into `gitea admin auth add-oauth` invocations.
+  oauth:
+    - name: keycloak
+      provider: openidConnect
+      key: gitea
+      secret: gitea-oidc-secret
+      # Must be reachable from BOTH the gitea pod AND the user's browser: the
+      # discovery doc's endpoints are echoed back with this host, and the browser
+      # is redirected to the authorization_endpoint. The in-cluster DNS name only
+      # resolves inside the cluster (browser gets "can't find site"). The cni0
+      # gateway 10.42.0.1 + Keycloak NodePort 30084 is reachable from host browser
+      # and pods, and stable across k3s restarts / host IP changes.
+      autoDiscoverUrl: http://10.42.0.1:30084/realms/devops/.well-known/openid-configuration
+      scopes: "openid email profile groups"

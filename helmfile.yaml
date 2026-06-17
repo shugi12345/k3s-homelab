@@ -1,0 +1,61 @@
+# helmfile.yaml — Orchestrates the five Helm releases of the DevOps stack.
+#
+# Keycloak is declared first and every other release lists it under `needs`, so
+# helmfile installs the OIDC provider before the services that consume its issuer
+# URL (http://keycloak.keycloak.svc.cluster.local/realms/devops).
+
+repositories:
+  - name: argo
+    url: https://argoproj.github.io/argo-helm
+  - name: gitea-charts
+    url: https://dl.gitea.com/charts/
+  - name: jenkins
+    url: https://charts.jenkins.io
+  - name: jfrog
+    url: https://charts.jfrog.io
+  - name: bitnami
+    url: https://charts.bitnami.com/bitnami
+
+releases:
+  - name: keycloak
+    namespace: keycloak
+    chart: bitnami/keycloak
+    version: ~24.4.0
+    values:
+      - helm-values/keycloak.yaml
+
+  - name: argocd
+    namespace: argocd
+    chart: argo/argo-cd
+    version: ~7.6.0
+    needs:
+      - keycloak/keycloak
+    values:
+      - helm-values/argocd.yaml
+
+  - name: gitea
+    namespace: gitea
+    chart: gitea-charts/gitea
+    version: ~10.4.0
+    needs:
+      - keycloak/keycloak
+    values:
+      - helm-values/gitea.yaml
+
+  - name: jenkins
+    namespace: jenkins
+    chart: jenkins/jenkins
+    version: ~5.5.0
+    needs:
+      - keycloak/keycloak
+    values:
+      - helm-values/jenkins.yaml
+
+  - name: artifactory
+    namespace: artifactory
+    chart: jfrog/artifactory-oss
+    version: ~107.90.0
+    needs:
+      - keycloak/keycloak
+    values:
+      - helm-values/artifactory-oss.yaml

@@ -1,0 +1,55 @@
+# helm-values/artifactory-oss.yaml — jfrog/artifactory-oss
+#
+# Single-node OSS edition with HA / Xray / distribution disabled to keep the
+# footprint small enough for a local k3s node. OIDC against Keycloak is configured
+# post-install in the UI (Administration > Security > OIDC); the issuer and client
+# are surfaced here as env vars for reference and any automation that reads them.
+
+artifactory:
+  name: artifactory
+  replicaCount: 1
+
+  # Bundled Postgres + single primary; no HA.
+  primary:
+    resources:
+      requests:
+        cpu: 500m
+        memory: 1Gi
+      limits:
+        cpu: "2"
+        memory: 2Gi
+
+  persistence:
+    enabled: true
+    size: 10Gi
+
+  extraEnvironmentVariables:
+    - name: OIDC_ISSUER_URL
+      value: "http://keycloak.keycloak.svc.cluster.local/realms/devops"
+    - name: OIDC_CLIENT_ID
+      value: "artifactory"
+    - name: OIDC_CLIENT_SECRET
+      value: "artifactory-oidc-secret"
+
+# Disable the heavyweight optional components.
+nginx:
+  enabled: false
+
+postgresql:
+  enabled: true
+  postgresqlPassword: artifactory
+  persistence:
+    size: 10Gi
+
+xray:
+  enabled: false
+
+distribution:
+  enabled: false
+
+# Expose the Artifactory app port (8082) as ClusterIP.
+service:
+  type: ClusterIP
+
+router:
+  enabled: true

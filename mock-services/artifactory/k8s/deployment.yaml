@@ -1,0 +1,43 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: artifactory-mock
+  namespace: artifactory-mock
+  labels:
+    app: artifactory-mock
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: artifactory-mock
+  template:
+    metadata:
+      labels:
+        app: artifactory-mock
+    spec:
+      containers:
+        - name: artifactory-mock
+          image: artifactory-mock:latest
+          # Side-loaded into k3s containerd (02-build-mocks.sh).
+          imagePullPolicy: IfNotPresent
+          ports:
+            - containerPort: 8080
+          readinessProbe:
+            httpGet:
+              path: /health
+              port: 8080
+            initialDelaySeconds: 5
+            periodSeconds: 10
+          livenessProbe:
+            httpGet:
+              path: /health
+              port: 8080
+            initialDelaySeconds: 10
+            periodSeconds: 20
+          resources:
+            requests:
+              cpu: 50m
+              memory: 64Mi
+            limits:
+              cpu: 250m
+              memory: 128Mi

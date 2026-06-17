@@ -1,0 +1,99 @@
+// Jenkinsfile — full demo pipeline exercising every component of the stack.
+//
+//   Checkout -> Test -> Build image -> Push to Artifactory
+//            -> Create Jira ticket -> Tag image -> Sync ArgoCD app
+//
+// In-cluster service DNS names are used throughout so the pipeline runs from a
+// Jenkins agent pod inside k3s.
+
+pipeline {
+  agent any
+
+  environment {
+    ARTIFACTORY = "artifactory.artifactory.svc.cluster.local:8082"
+    ARTIFACTORY_MOCK = "artifactory-mock.artifactory-mock.svc.cluster.local:8080"
+    JIRA = "jira-mock.jira-mock.svc.cluster.local:8080"
+    ARGOCD = "argocd-server.argocd.svc.cluster.local"
+    IMAGE = "demo"
+    REGISTRY = "artifactory.artifactory.svc.cluster.local"
+  }
+
+  stages {
+    stage('Checkout') {
+      steps {
+        checkout scm
+      }
+    }
+
+    stage('Test') {
+      steps {
+        sh '''
+          cd app
+          pip install --quiet -r requirements.txt pytest
+          PYTHONPATH=. pytest tests/ -q
+        '''
+      }
+    }
+
+    stage('Build Docker image') {
+      steps {
+        sh '''
+          docker build --build-arg VERSION=${BUILD_NUMBER} \
+            -t ${REGISTRY}/${IMAGE}:${BUILD_NUMBER} .
+        '''
+      }
+    }
+
+    stage('Push to Artifactory') {
+      steps {
+        // Export the built image and PUT it into the generic Artifactory repo.
+        // Falls back to the mock if the OSS instance is unavailable.
+        sh '''
+          docker save ${REGISTRY}/${IMAGE}:${BUILD_NUMBER} -o demo-image.tar
+          if curl -sf http://${ARTIFACTORY}/artifactory/api/system/ping; then
+            TARGET=${ARTIFACTORY}
+          else
+            echo "Artifactory OSS unreachable, using mock"
+            TARGET=${ARTIFACTORY_MOCK}
+          fi
+          curl -u admin:password -T demo-image.tar \
+            http://${TARGET}/artifactory/example-repo-local/demo/${IMAGE}-${BUILD_NUMBER}.tar
+        '''
+      }
+    }
+
+    stage('Create Jira ticket') {
+      steps {
+        sh '''
+          curl -s -X POST http://${JIRA}/rest/api/2/issue \
+            -H "Content-Type: application/json" \
+            -d "{\\"fields\\":{\\"project\\":{\\"key\\":\\"DEMO\\"},\\"summary\\":\\"Build #${BUILD_NUMBER} deployed\\",\\"issuetype\\":{\\"name\\":\\"Task\\"}}}"
+        '''
+      }
+    }
+
+    stage('Tag image') {
+      steps {
+        sh '''
+          docker tag ${REGISTRY}/${IMAGE}:${BUILD_NUMBER} ${REGISTRY}/${IMAGE}:latest
+        '''
+      }
+    }
+
+    stage('Sync ArgoCD App') {
+      steps {
+        sh '''
+          argocd app sync demo \
+            --server ${ARGOCD} \
+            --grpc-web --insecure || \
+            echo "argocd CLI not configured; ArgoCD auto-sync will reconcile"
+        '''
+      }
+    }
+  }
+
+  post {
+    success { echo "Pipeline complete — build #${BUILD_NUMBER} shipped." }
+    failure { echo "Pipeline failed for build #${BUILD_NUMBER}." }
+  }
+}

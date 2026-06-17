@@ -1,0 +1,56 @@
+---
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: keycloak
+  labels:
+    app.kubernetes.io/part-of: devops-stack
+---
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: argocd
+  labels:
+    app.kubernetes.io/part-of: devops-stack
+---
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: gitea
+  labels:
+    app.kubernetes.io/part-of: devops-stack
+---
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: jenkins
+  labels:
+    app.kubernetes.io/part-of: devops-stack
+---
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: artifactory
+  labels:
+    app.kubernetes.io/part-of: devops-stack
+---
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: jira-mock
+  labels:
+    app.kubernetes.io/part-of: devops-stack
+---
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: artifactory-mock
+  labels:
+    app.kubernetes.io/part-of: devops-stack
+---
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: demo
+  labels:
+    app.kubernetes.io/part-of: devops-stack

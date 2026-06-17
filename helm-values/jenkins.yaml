@@ -1,0 +1,60 @@
+# helm-values/jenkins.yaml — jenkins/jenkins
+#
+# Minimal controller with the plugins needed for the demo pipeline and OIDC login
+# wired to Keycloak via JCasC + the oic-auth plugin.
+
+controller:
+  replicaCount: 1
+
+  serviceType: ClusterIP
+  servicePort: 8080
+
+  resources:
+    requests:
+      cpu: 250m
+      memory: 512Mi
+    limits:
+      cpu: "1"
+      memory: 1Gi
+
+  # Static admin account used as a break-glass / API login alongside OIDC.
+  admin:
+    username: admin
+    password: admin123
+
+  installPlugins:
+    - kubernetes:latest
+    - workflow-aggregator:latest
+    - git:latest
+    - configuration-as-code:latest
+    - blueocean:latest
+    - oic-auth:latest
+
+  # Jenkins Configuration as Code: register Keycloak as the OIDC security realm.
+  JCasC:
+    defaultConfig: true
+    securityRealmName: keycloak
+    configScripts:
+      keycloak-oidc: |
+        jenkins:
+          securityRealm:
+            oic:
+              clientId: "jenkins"
+              clientSecret: "jenkins-oidc-secret"
+              wellKnownOpenIDConfigurationUrl: "http://keycloak.keycloak.svc.cluster.local/realms/devops/.well-known/openid-configuration"
+              userNameField: "preferred_username"
+              scopes: "openid email profile groups"
+              groupsFieldName: "groups"
+              logoutFromOpenidProvider: true
+              postLogoutRedirectUrl: "http://localhost:8081"
+        security:
+          authorizationStrategy:
+            loggedInUsersCanDoAnything:
+              allowAnonymousRead: false
+
+persistence:
+  enabled: true
+  size: 8Gi
+
+agent:
+  enabled: true
